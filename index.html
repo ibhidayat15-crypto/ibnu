@@ -78,8 +78,8 @@
       </div>
 
       <!-- Alert Error Auth -->
-      <div id="authErrorBox" class="hidden mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
-        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+      <div id="authErrorBox" class="hidden mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2">
+        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
         <span id="authErrorText">Username atau password salah.</span>
       </div>
 
@@ -89,7 +89,7 @@
           <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Username</label>
           <div class="relative">
             <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input type="text" id="loginUsername" required placeholder="Masukkan username"
+            <input type="text" id="loginUsername" required placeholder="Masukkan username Anda"
               class="w-full pl-10 pr-4 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
           </div>
         </div>
@@ -98,7 +98,7 @@
           <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Password</label>
           <div class="relative">
             <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input type="password" id="loginPassword" required placeholder="Masukkan password"
+            <input type="password" id="loginPassword" required placeholder="Masukkan password Anda"
               class="w-full pl-10 pr-10 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
             <button type="button" onclick="togglePass('loginPassword')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
               <i data-lucide="eye" class="w-4 h-4"></i>
@@ -113,7 +113,7 @@
         </button>
 
         <div class="pt-3 border-t border-slate-100 text-center">
-          <p class="text-[11px] text-slate-400">Akun Demo Bawaan: <strong class="text-slate-600">admin</strong> | Password: <strong class="text-slate-600">123456</strong></p>
+          <p class="text-[11px] text-slate-400">Gunakan akun yang terdaftar pada sheet <strong class="text-slate-600">Users</strong></p>
         </div>
       </form>
 
@@ -172,7 +172,7 @@
           <div>
             <div class="flex items-center gap-2">
               <span class="font-extrabold text-lg sm:text-xl tracking-tight text-slate-900">KAS <span class="text-emerald-600">KITA</span></span>
-              <span id="envBadge" class="hidden md:inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500">Live</span>
+              <span id="userRoleBadge" class="hidden md:inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">User</span>
             </div>
             <p class="text-[11px] text-slate-500 flex items-center gap-1">
               Halo, <strong id="displayUserName" class="text-slate-800">Pengguna</strong>
@@ -648,7 +648,7 @@
 
     /**
      * Helper universal untuk memanggil backend Google Apps Script
-     * Mendukung pemanggilan internal (google.script.run) maupun eksternal (fetch POST)
+     * Menggunakan metode GET query string agar terhindar dari blokir CORS redirect pada POST
      */
     async function callGAS(action, params = {}) {
       if (isGASInternal) {
@@ -665,10 +665,16 @@
           else if (action === 'deleteTransaction') runner.deleteTransaction(params.id, params.username);
         });
       } else {
-        const response = await fetch(GAS_WEBAPP_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action, ...params })
+        const url = new URL(GAS_WEBAPP_URL);
+        url.searchParams.set('action', action);
+        for (const key in params) {
+          const val = typeof params[key] === 'object' ? JSON.stringify(params[key]) : params[key];
+          url.searchParams.set(key, val);
+        }
+
+        const response = await fetch(url.toString(), {
+          method: 'GET',
+          redirect: 'follow'
         });
         if (!response.ok) throw new Error('HTTP Error ' + response.status);
         return await response.json();
@@ -691,10 +697,6 @@
       document.getElementById('inputTanggal').value = todayStr;
       document.getElementById('trfTanggal').value = todayStr;
       updateCategoryOptions();
-
-      const badge = document.getElementById('envBadge');
-      badge.textContent = 'Google Sheets Connected';
-      badge.className = 'hidden md:inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
 
       // Cek apakah ada sesi login tersimpan
       const savedSession = sessionStorage.getItem('kaskita_session');
@@ -761,7 +763,7 @@
           showAuthError(res.message);
         }
       } catch (err) {
-        showAuthError('Gagal terhubung ke Spreadsheet: ' + err.message);
+        showAuthError('Gagal terhubung ke Spreadsheet: ' + err.message + '. Pastikan Code.gs sudah di-deploy ulang sebagai Versi Baru (New version) dengan akses Siapa saja (Anyone).');
       } finally {
         btn.disabled = false;
         btn.innerHTML = '<span>Masuk ke Aplikasi</span><i data-lucide="arrow-right" class="w-4 h-4"></i>';
@@ -773,7 +775,7 @@
       e.preventDefault();
       hideAuthError();
       const nama = document.getElementById('regNama').value.trim();
-      const username = document.getElementById('regUsername').value.trim().toLowerCase();
+      const username = document.getElementById('regUsername').value.trim();
       const password = document.getElementById('regPassword').value;
       const btn = document.getElementById('btnRegisterSubmit');
 
@@ -808,6 +810,9 @@
       document.getElementById('authSection').classList.add('hidden');
       document.getElementById('appSection').classList.remove('hidden');
       document.getElementById('displayUserName').textContent = currentUser.nama;
+      if (currentUser.role) {
+        document.getElementById('userRoleBadge').textContent = currentUser.role;
+      }
       fetchTransactions();
     }
 
